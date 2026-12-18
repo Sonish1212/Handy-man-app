@@ -31,7 +31,7 @@ export default function JobActions({ job, role, onChanged }) {
       return null;
     }
     setMode(null);
-    if (message) onChanged(message);
+    if (message) onChanged(typeof message === 'function' ? message(result.data) : message);
     return result.data;
   };
 
@@ -82,7 +82,11 @@ export default function JobActions({ job, role, onChanged }) {
           run(
             'complete_job',
             { p_booking_id: job.id, p_price: price, p_balance_method: method, p_balance_reference: reference },
-            'Job marked done. Thank you!',
+            // A job with no fixed price first sends the price to the customer.
+            (done) =>
+              done?.status === 'completed'
+                ? 'Job marked done. Thank you!'
+                : 'Price sent to the customer. Mark the job done after they approve it in their app.',
           )
         }
       />
@@ -128,7 +132,14 @@ export default function JobActions({ job, role, onChanged }) {
             {pendingParts.length ? (
               <Text style={workStyles.muted}>
                 Waiting for the customer to answer about{' '}
-                {pendingParts.map((part) => `${part.description} (${formatRupees(part.amount)})`).join(', ')}.
+                {pendingParts
+                  .map((part) =>
+                    part.is_work_price
+                      ? `the price for the work (${formatRupees(part.amount)})`
+                      : `${part.description} (${formatRupees(part.amount)})`,
+                  )
+                  .join(', ')}
+                .
               </Text>
             ) : null}
             <WorkButton icon="check-circle" label={team ? 'Mark job done' : t('act.done')} onPress={() => setMode('complete')} />
@@ -238,8 +249,13 @@ function ExtraPartForm({ busy, onCancel, onSubmit }) {
 }
 
 function CompleteJobForm({ job, team, busy, onCancel, onSubmit }) {
-  const needsPrice = job.price == null;
-  const [priceText, setPriceText] = useState(needsPrice ? '' : String(Number(job.price)));
+  // No fixed price: the professional sends a price, the customer approves it
+  // in their app, then the job can be marked done at that price.
+  const agreed = (job.parts ?? []).find((part) => part.is_work_price && part.status === 'approved');
+  const setPrice = job.price ?? agreed?.amount ?? null;
+  const needsPrice = setPrice == null;
+  const sendFirst = needsPrice && !team;
+  const [priceText, setPriceText] = useState(needsPrice ? '' : String(Number(setPrice)));
   const [method, setMethod] = useState('cash');
   const [reference, setReference] = useState('');
 
@@ -247,8 +263,8 @@ function CompleteJobForm({ job, team, busy, onCancel, onSubmit }) {
   const price = priceText === '' ? null : Number(priceText);
   const { total, due } = billFor({ price, urgentFee: job.urgentFee, parts: job.parts, paid: job.paid });
   const collecting = due != null && due > 0;
-  const ready = price != null && (!collecting || method === 'cash' || reference.trim().length >= 4);
-  const priceChanged = !needsPrice && price !== Number(job.price);
+  const ready = price != null && (sendFirst || !collecting || method === 'cash' || reference.trim().length >= 4);
+  const priceChanged = !needsPrice && price !== Number(setPrice);
 
   return (
     <View style={styles.form}>
@@ -260,7 +276,13 @@ function CompleteJobForm({ job, team, busy, onCancel, onSubmit }) {
           onChangeText={(text) => setPriceText(text.replace(/[^\d]/g, ''))}
           keyboardType="number-pad"
           placeholder="0"
-          hint={needsPrice ? 'The price you agreed with the customer before starting.' : 'Change only for an agreed discount.'}
+          hint={
+            sendFirst
+              ? 'The price you agreed with the customer. It goes to their app to approve.'
+              : needsPrice
+                ? 'The price you agreed with the customer before starting.'
+                : 'Change only for an agreed discount.'
+          }
         />
       ) : null}
 
@@ -268,7 +290,7 @@ function CompleteJobForm({ job, team, busy, onCancel, onSubmit }) {
         <BillLine label="Job" amount={price} />
         {Number(job.urgentFee) > 0 ? <BillLine label="As soon as possible" amount={job.urgentFee} /> : null}
         {(job.parts ?? [])
-          .filter((part) => part.status === 'approved')
+          .filter((part) => part.status === 'approved' && !part.is_work_price)
           .map((part) => (
             <BillLine key={part.id} label={part.description} amount={part.amount} />
           ))}
@@ -277,7 +299,7 @@ function CompleteJobForm({ job, team, busy, onCancel, onSubmit }) {
         <BillLine label="To collect now" amount={due} bold />
       </View>
 
-      {collecting ? (
+      {collecting && !sendFirst ? (
         <>
           <Text style={styles.label}>How did the customer pay the rest?</Text>
           <Chips options={PAYMENT_METHODS} value={method} onChange={setMethod} />
@@ -298,10 +320,18 @@ function CompleteJobForm({ job, team, busy, onCancel, onSubmit }) {
       <View style={workStyles.row}>
         <WorkButton label="Back" tone="secondary" onPress={onCancel} />
         <WorkButton
-          label={collecting && method === 'cash' ? `Done, ${formatRupees(due)} received` : 'Job done'}
+          label={
+            sendFirst ? 'Send price to customer' : collecting && method === 'cash' ? `Done, ${formatRupees(due)} received` : 'Job done'
+          }
           busy={busy}
           disabled={!ready}
-          onPress={() => onSubmit(needsPrice || priceChanged ? price : null, collecting ? method : null, reference.trim() || null)}
+          onPress={() =>
+            onSubmit(
+              needsPrice || priceChanged ? price : null,
+              collecting && !sendFirst ? method : null,
+              (!sendFirst && reference.trim()) || null,
+            )
+          }
         />
       </View>
     </View>

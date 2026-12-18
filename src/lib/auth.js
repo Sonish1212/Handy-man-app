@@ -85,23 +85,31 @@ function getQueryParams(url) {
 // Signs in from the address Supabase sends back to the app: after Google, or
 // when the customer taps the link in a sign-in email. Returns { user },
 // { error, detail } or null when the address carries no sign-in at all.
+//
+// Security: only a one-time code is accepted, and it only works with the
+// secret this app saved when it started the sign-in (flowType 'pkce' in
+// supabase.js). Ready-made session tokens in a link are ignored, so nobody
+// can send a link that silently signs this phone into their account.
+//
+// Android can deliver the same return address twice (to the Google sheet and
+// to the app's link listener). A code works once, so both share one exchange.
+const exchanges = new Map();
+
 async function sessionFromUrl(url) {
   const { params, errorCode } = getQueryParams(url);
   if (errorCode || params.error) {
     return { error: 'unknown', detail: params.error_description?.replace(/\+/g, ' ') ?? params.error ?? errorCode };
   }
-  if (params.code) {
-    const exchanged = await supabase.auth.exchangeCodeForSession(params.code);
-    return exchanged.error ? { error: reasonFor(exchanged.error) } : { user: exchanged.data.user };
+  if (!params.code) return null;
+  if (!exchanges.has(params.code)) {
+    exchanges.set(
+      params.code,
+      supabase.auth
+        .exchangeCodeForSession(params.code)
+        .then((exchanged) => (exchanged.error ? { error: reasonFor(exchanged.error) } : { user: exchanged.data.user })),
+    );
   }
-  if (params.access_token && params.refresh_token) {
-    const restored = await supabase.auth.setSession({
-      access_token: params.access_token,
-      refresh_token: params.refresh_token,
-    });
-    return restored.error ? { error: reasonFor(restored.error) } : { user: restored.data.user };
-  }
-  return null;
+  return exchanges.get(params.code);
 }
 
 // contact is { method: 'phone' | 'email', value } with an already normalised value.
@@ -199,7 +207,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (isDemoMode) return undefined;
     const handle = async (url) => {
-      if (!url || !/[#?&](access_token|code|error)=/.test(url)) return;
+      if (!url || !/[#?&](code|error)=/.test(url)) return;
       const result = await sessionFromUrl(url).catch(() => ({ error: 'unknown' }));
       if (result?.error) {
         Alert.alert(
@@ -290,13 +298,21 @@ export function AuthProvider({ children }) {
   const signInWithApple = useCallback(async () => {
     if (isDemoMode) return { error: 'not_connected' };
     if (!(await isProviderEnabled('apple'))) return { error: 'not_set_up' };
+    // A one-time value ties Apple's token to this sign-in, so a token copied
+    // from somewhere else can't be replayed (audit HMA-15). Apple gets its
+    // SHA-256 hash; Supabase gets the original and checks they match.
+    // Loaded here, not at the top, so builds without it never load it early.
+    const Crypto = await import('expo-crypto');
+    const rawNonce = Crypto.randomUUID();
     let credential;
     try {
+      const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
       credential = await AppleAuthentication.signInAsync({
         requestedScopes: [
           AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
           AppleAuthentication.AppleAuthenticationScope.EMAIL,
         ],
+        nonce: hashedNonce,
       });
     } catch (e) {
       if (e?.code === 'ERR_REQUEST_CANCELED') return { cancelled: true };
@@ -307,6 +323,7 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.auth.signInWithIdToken({
       provider: 'apple',
       token: credential.identityToken,
+      nonce: rawNonce,
     });
     if (error) return { error: reasonFor(error) };
 

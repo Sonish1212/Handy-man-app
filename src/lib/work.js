@@ -102,7 +102,7 @@ const TEAM_COLUMNS = `
   address:addresses (label, area, city, landmark, details),
   professional:professionals (id, full_name, phone, photo_url, verification_status),
   payments (id, kind, status, method, amount, provider_reference, created_at),
-  extra_parts (id, description, amount, status),
+  extra_parts (id, description, amount, status, is_work_price),
   job_offers (id, response, channel, sent_at, professional:professionals (id, full_name, phone))
 `;
 

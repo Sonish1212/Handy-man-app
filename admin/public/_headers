@@ -1,0 +1,13 @@
+# Security headers for the Desk when it is hosted (Cloudflare Pages and
+# Netlify read this file). Audit HMA-14.
+#   - no other site may show the Desk inside a frame (stops click-tricks)
+#   - the page may only talk to Supabase and load Google's Mukta font
+#   - browsers must use HTTPS, and never send the Desk's address to other sites
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'

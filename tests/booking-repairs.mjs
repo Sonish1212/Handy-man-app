@@ -54,6 +54,12 @@ try {
   console.log('PASS booking keeps the job phone number');
   assert.equal((await one('select contact_phone from profiles where id=$1',[customer])).contact_phone,'+9779800000001');
   console.log('PASS first booking saves the number on an email account');
+  // Security: bookings are only made through create_booking (fees, phone
+  // rule, slot checks). Writing the table directly must be refused.
+  await assert.rejects(as(customer, `insert into bookings (customer_id,service_id,task_id,address_id,slot_start,slot_end,is_urgent,urgent_fee)
+    values ($1,$2,$3,$4,$5,$5::timestamptz + interval '1 hour',true,0)`, [customer,task.service_id,task.id,address.id,slot]), /row-level security/);
+  assert.equal((await as(customer, "update bookings set urgent_fee=0, price=1 where id=$1 returning id", [first.id])).length, 0);
+  console.log('PASS customers cannot write bookings directly');
   await as(customer, "update profiles set contact_phone='+9779811111111' where id=$1", [customer]);
   assert.equal((await one('select contact_phone from profiles where id=$1',[customer])).contact_phone,'+9779800000001');
   await assert.rejects(as(customer, "select set_my_contact_phone('12345')"), /mobile number/);
@@ -64,7 +70,8 @@ try {
   console.log('PASS booking without a job number uses the account number');
   await assert.rejects(book(), /slot is full/);
   console.log('PASS slot capacity enforced');
-  const report = (id, ref = 'TEST1234') => as(customer, "select * from submit_advance_payment($1,'esewa',$2)", [id,ref]);
+  // Each booking has its own transaction ID (one ID can't pay two bookings).
+  const report = (id, ref = `TEST-${id.slice(0, 8)}`) => as(customer, "select * from submit_advance_payment($1,'esewa',$2)", [id,ref]);
   const payment = (await report(first.id))[0];
   await report(first.id, 'TEST5678');
   assert.equal(Number((await one("select count(*) n from payments where booking_id=$1 and kind='deposit'", [first.id])).n),1);

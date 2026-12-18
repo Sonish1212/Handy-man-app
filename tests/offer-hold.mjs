@@ -66,7 +66,8 @@ try {
       + make_interval(hours => $1)) at time zone 'Asia/Kathmandu') as value`, [hours])).value;
   const bookAndPay = async (hours) => {
     const booking = (await as(CUSTOMER, 'select * from create_booking($1, $2, $3, false, null, $4)', [task.id, address.id, await slot(hours), '9800000001']))[0];
-    const payment = (await as(CUSTOMER, "select * from submit_advance_payment($1, 'esewa', 'TEST1234')", [booking.id]))[0];
+    // Each booking has its own transaction ID (one ID can't pay two bookings).
+    const payment = (await as(CUSTOMER, "select * from submit_advance_payment($1, 'esewa', $2)", [booking.id, `TEST-${booking.id.slice(0, 8)}`]))[0];
     await as(ADMIN, 'select * from review_payment($1, true)', [payment.id]);
     return booking;
   };

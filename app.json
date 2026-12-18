@@ -11,6 +11,7 @@
       "usesAppleSignIn": true
     },
     "android": {
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#F6F7F2",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -41,6 +42,12 @@
         "projectId": "b0be4149-3a9e-439e-8858-eb66da83949d"
       }
     },
-    "owner": "sonish_khanal"
+    "owner": "sonish_khanal",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/b0be4149-3a9e-439e-8858-eb66da83949d"
+    }
   }
 }

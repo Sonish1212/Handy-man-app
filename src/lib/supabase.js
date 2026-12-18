@@ -26,6 +26,11 @@ export const supabase = isSupabaseConfigured
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        // Security: a sign-in link only works on the phone that asked for it.
+        // The link carries a one-time code that needs a secret this app kept
+        // when sign-in started, so a link someone else sends can't sign this
+        // phone into their account.
+        flowType: 'pkce',
       },
     })
   : null;

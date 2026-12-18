@@ -16,7 +16,7 @@ const BOOKING_COLUMNS = `
   payments (id, kind, status, method, amount, provider_reference),
   address:addresses (label, area, city, landmark),
   professional:professionals (full_name, photo_url, phone, verification_status),
-  extra_parts (id, description, amount, status),
+  extra_parts (id, description, amount, status, is_work_price),
   ratings (rated_by, stars)
 `;
 
@@ -205,7 +205,11 @@ export function paidSoFar(payments) {
 // The bill: job price, ASAP charge and approved extra parts, minus what is
 // paid. total and due are null while the price is not set yet.
 export function billFor({ price, urgentFee, parts, paid }) {
-  const approved = (parts ?? []).filter((part) => part.status === 'approved');
+  // On a job with no fixed price, the price the customer approved ("Price
+  // for the work") is the job price, not an extra part.
+  const agreed = (parts ?? []).find((part) => part.is_work_price && part.status === 'approved');
+  if (price == null && agreed) price = agreed.amount;
+  const approved = (parts ?? []).filter((part) => part.status === 'approved' && !part.is_work_price);
   const partsTotal = approved.some((part) => part.amount == null)
     ? null
     : approved.reduce((sum, part) => sum + Number(part.amount), 0);

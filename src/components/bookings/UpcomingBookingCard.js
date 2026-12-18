@@ -168,12 +168,16 @@ function ExtraPartCard({ part, onDecide }) {
     <View style={styles.partCard}>
       <View style={styles.partHeader}>
         <Feather name="tool" size={18} color="#8A5A12" />
-        <Text style={styles.partTitle}>Extra part needed</Text>
+        <Text style={styles.partTitle}>{part.is_work_price ? 'Price for the work' : 'Extra part needed'}</Text>
       </View>
       <Text style={styles.partBody}>
         {part.description}, <Text style={styles.partAmount}>{formatRupees(part.amount)}</Text>
       </Text>
-      <Text style={styles.partHint}>Nothing extra is charged unless you approve it.</Text>
+      <Text style={styles.partHint}>
+        {part.is_work_price
+          ? 'The professional’s price for this job. The job is finished only after you approve it. If it isn’t what you agreed, decline and talk to them, or call us.'
+          : 'Nothing extra is charged unless you approve it.'}
+      </Text>
       <View style={styles.actions}>
         <Pressable
           style={[styles.actionButton, styles.approve, busy && styles.dimmed]}
