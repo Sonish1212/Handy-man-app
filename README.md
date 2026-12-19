@@ -95,7 +95,8 @@ src/
   lib/            Sign-in, bookings, dispatch, language, storage
   data/           Service catalogue, Nepal districts, Nepali/English text
 supabase/
-  migrations/     Database changes, run in date order
+  migrations/     Database changes, run in date order (also used by the
+                  Handyman Desk website, which is a separate project)
   checks/         Read-only SQL for support questions
 tests/            Database tests (npm test)
 docs/             Test checklist and screenshots
@@ -116,13 +117,17 @@ npm test                            # database tests
 To set up the database, follow [supabase/README.md](supabase/README.md): run the
 migrations in date order in the Supabase SQL Editor.
 
+The team's admin website, **Handyman Desk**, is a separate project
+(`handyman-desk`). It uses the same database, so its database functions and
+rules live here in `supabase/migrations/`, with their tests in
+`tests/desk-security.mjs` and `tests/operations.mjs`.
+
 ## Roadmap
 
 - Automatic payment checks with eSewa and Khalti merchant accounts
 - Push notifications and SMS (Sparrow) for job offers
 - A selfie check against the ID photo when someone applies
 - Reschedule and cancellation fees in the app
-- A web dashboard for the operations team
 
 ## License
 
