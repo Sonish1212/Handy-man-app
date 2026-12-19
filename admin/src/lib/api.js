@@ -101,54 +101,10 @@ const real = {
     if (error) throw friendly(error);
     const { data: auth } = await supabase.auth.getUser();
     const profile = check(await supabase.from('profiles').select('id, full_name, email').eq('id', auth.user.id).maybeSingle());
-    // Two-step sign-in (audit HMA-04): the database gives Desk data only to a
-    // sign-in that also passed the authenticator app code ("aal2").
-    const { data: level } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     return {
       isTeam: role === 'admin' || role === 'staff', role, id: auth.user.id,
       name: profile?.full_name || profile?.email || auth.user.email,
-      twoStep: level?.currentLevel === 'aal2', hasAuthenticator: level?.nextLevel === 'aal2',
     };
-  },
-  // First time: adds an authenticator app. Returns the QR code to scan.
-  async startTwoStep() {
-    // A set-up that was started and never finished is removed first.
-    const { data: list } = await supabase.auth.mfa.listFactors();
-    for (const f of list?.all ?? []) {
-      if (f.factor_type === 'totp' && f.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: f.id });
-    }
-    // A fresh name each time, so an old unfinished set-up can never clash.
-    const { data, error } = await supabase.auth.mfa.enroll({
-      factorType: 'totp', friendlyName: `Handyman Desk ${new Date().toISOString().slice(0, 19)}`,
-      // The name shown in the authenticator app. Without it Supabase uses the
-      // project's Site URL, which is the app's link (handyman://) and can't
-      // be put in a QR code ("Error generating QR Code").
-      issuer: 'Handyman Desk',
-    });
-    if (error) {
-      if (error.code === 'mfa_totp_enroll_not_enabled' || /not enabled|disabled/i.test(error.message ?? '')) {
-        throw new ApiError('Authenticator apps are switched off in Supabase. In Supabase, open Authentication, then Multi-Factor, set “TOTP (App Authenticator)” to Enabled, save, and try again.');
-      }
-      if (/rate|too many/i.test(error.message ?? '')) throw new ApiError('Too many tries. Wait a minute, then try again.');
-      // Anything else: show Supabase's own words so the cause can be fixed.
-      throw new ApiError(`Setting up the authenticator app didn’t work. Supabase said: “${error.message}”`);
-    }
-    return { factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
-  },
-  // Checks the 6-digit code from the authenticator app.
-  async checkTwoStep(code, factorId) {
-    let id = factorId;
-    if (!id) {
-      const { data: list, error } = await supabase.auth.mfa.listFactors();
-      if (error) throw friendly(error);
-      id = list?.totp?.[0]?.id;
-    }
-    if (!id) throw new ApiError('No authenticator app is set up for this account yet.');
-    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: id, code });
-    if (error) {
-      if (/rate|too many/i.test(error.message)) throw new ApiError('Too many tries. Wait a minute, then try again.');
-      throw new ApiError('That code didn’t work. Use the newest code in the app; it changes every 30 seconds.');
-    }
   },
   async team() {
     return check(await supabase.rpc('desk_team'));
@@ -309,9 +265,7 @@ const demo = {
   sendCode: async () => {},
   verifyCode: async () => {},
   signOut: async () => { window.location.search = ''; },
-  me: async () => ({ isTeam: true, role: 'admin', id: ME, name: 'Demo team', twoStep: true, hasAuthenticator: true }),
-  startTwoStep: async () => ({}),
-  checkTwoStep: async () => {},
+  me: async () => ({ isTeam: true, role: 'admin', id: ME, name: 'Demo team' }),
   workerHistory: async () => [],
   team: async () => [{ id: ME, full_name: 'Demo team' }],
   trades: async () => clone(store.trades),

@@ -344,8 +344,10 @@ try {
 
   // ================================================================ round 3
   // ---------------------------------------------------------------- HMA-04
-  // A sign-in with only the email code (aal1) gets no Desk data; it can only
-  // learn its role, so the Desk can ask for the authenticator code.
+  // Founder decision, 19 Dec 2026 (migration 20261219000000): the Desk opens
+  // with the email sign-in code alone (aal1), no authenticator app. The role
+  // is still what decides: founders and staff get in, customers don't, and
+  // staff limits still apply.
   const asOneStep = (user, sql, params = []) => db.transaction(async (tx) => {
     await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [user]);
     await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: user, aal: 'aal1' })]);
@@ -353,19 +355,19 @@ try {
     return (await tx.query(sql, params)).rows;
   });
   for (const user of [founder, staff]) {
-    for (const table of ['ops_jobs', 'ops_clients', 'ops_job_events']) {
-      assert.equal((await asOneStep(user, `select * from ${table}`)).length, 0, `${table} at one step`);
-    }
-    for (const fn of ['desk_workers()', 'desk_team()', 'desk_worker_notes()']) {
-      await fails(asOneStep(user, `select * from ${fn}`), /Only team accounts/);
-    }
-    await fails(asOneStep(user, "insert into ops_clients (name) values ('One step Hotel')"), /row-level security/);
-    await fails(asOneStep(user, 'select desk_save_worker($1::jsonb)', [JSON.stringify({ full_name: 'X Y', phone: '+9779800000090' })]), /Only team accounts/);
-    assert.equal((await asOneStep(user, "update ops_jobs set final_price = 1 where id = $1 returning id", [job.id])).length, 0);
+    assert.ok((await asOneStep(user, 'select * from ops_jobs')).length > 0, 'team sees jobs with the email code');
+    await asOneStep(user, 'select * from desk_workers()');
   }
   assert.equal((await asOneStep(founder, 'select desk_role() r'))[0].r, 'admin');
   assert.equal((await asOneStep(staff, 'select desk_role() r'))[0].r, 'staff');
-  ok('HMA-04: without the second sign-in step, founders and staff see and change no Desk data');
+  for (const table of ['ops_jobs', 'ops_clients', 'ops_job_events']) {
+    assert.equal((await asOneStep(customer, `select * from ${table}`)).length, 0, `${table} for a customer`);
+  }
+  await fails(asOneStep(customer, 'select * from desk_workers()'), /Only team accounts/);
+  // Staff limits still hold: no role-change log for staff (refused or empty).
+  const roleLog = await asOneStep(staff, 'select * from profile_role_changes').catch(() => []);
+  assert.equal(roleLog.length, 0);
+  ok('Desk opens with the email code alone for founders and staff; customers still get nothing');
 
   // ---------------------------------------------------------------- R2-06
   for (const table of ['professionals', 'professional_services']) {

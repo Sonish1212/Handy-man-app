@@ -6,7 +6,6 @@ import { localTime, nepalDay, nepalTime } from './lib/format';
 import { DeskContext, moneyOwed, needsWorker } from './desk';
 import { Logo, Toast } from './components/ui';
 import SignIn from './screens/SignIn';
-import TwoStep from './screens/TwoStep';
 import Today from './screens/Today';
 import Jobs from './screens/Jobs';
 import Workers from './screens/Workers';
@@ -67,8 +66,6 @@ export default function App() {
       </div></div>
     );
   }
-  // The Desk opens only after the authenticator app code (audit HMA-04).
-  if (!me.twoStep) return <TwoStep me={me} onDone={loadMe} />;
   return <Desk me={me} />;
 }
 
